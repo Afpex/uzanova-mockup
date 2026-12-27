@@ -8,8 +8,8 @@
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
   const store = {
-    get(k, d) { try { const v = localStorage.getItem("uz_" + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
-    set(k, v) { try { localStorage.setItem("uz_" + k, JSON.stringify(v)); } catch (e) { /* storage blocked: keep in memory */ } },
+    get(k, d) { try { const v = localStorage.getItem("uz2_" + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
+    set(k, v) { try { localStorage.setItem("uz2_" + k, JSON.stringify(v)); } catch (e) { /* storage blocked: keep in memory */ } },
   };
 
   // ---------- settings and state
@@ -26,6 +26,8 @@
   if (!farmers) {
     farmers = NAMES.map((n, i) => ({ id: "F-" + String(190 + i).padStart(4, "0"), name: n, pin: pin(i), phone: "07" + String(10000000 + i * 3571).slice(-8), notice: true }));
   }
+  const CLERKS = ["J.K.", "M.W.", "P.O."];
+  const hm = (m) => String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
   let deliveries = store.get("deliveries", null);
   if (!deliveries) {
     deliveries = []; let no = 300;
@@ -35,9 +37,23 @@
         const f = farmers[Math.floor(rnd() * farmers.length)];
         const bags = 2 + Math.floor(rnd() * 10), gross = bags * (88 + rnd() * 6) + bags * S.tarePerBag;
         const moist = Math.round((12.5 + rnd() * 2) * 10) / 10;
-        deliveries.push(mkDelivery({ no: ++no, day, farmer: f.id, crop: rnd() < 0.85 ? "Maize, white" : "Beans", bags, gross: Math.round(gross * 10) / 10, moist, source: "typed" }));
+        const clerk = CLERKS[Math.floor(rnd() * 3)], mins = 6 * 60 + Math.floor(rnd() * 12 * 60);
+        let m2 = moist, g2 = Math.round(gross * 10) / 10;
+        if (clerk === "M.W." && rnd() < 0.5) m2 = Math.round((S.limit - 0.1 - rnd() * 0.1) * 10) / 10;   // planted: readings bunched just under the limit
+        if (clerk === "P.O." && rnd() < 0.35) g2 = Math.round(gross / 10) * 10;                            // planted: round-number weights
+        deliveries.push(mkDelivery({ no: ++no, day, time: hm(mins), clerk, device: "TAB-0" + (CLERKS.indexOf(clerk) + 1), farmer: f.id, crop: rnd() < 0.85 ? "Maize, white" : "Beans", bags, gross: g2, moist: m2, source: "typed" }));
       }
     }
+  }
+  if (!store.get("planted", false)) {
+    const f = farmers[4], base = deliveries.find((d) => d.day === 19);
+    if (base) {
+      deliveries.push(mkDelivery({ no: 900, day: 19, time: "14:06", clerk: "P.O.", device: "TAB-03", farmer: f.id, crop: "Maize, white", bags: 6, gross: 553, moist: 13.4, source: "typed" }));
+      deliveries.push(mkDelivery({ no: 901, day: 19, time: "14:09", clerk: "P.O.", device: "TAB-03", farmer: f.id, crop: "Maize, white", bags: 6, gross: 553, moist: 13.4, source: "typed" }));
+      deliveries.push(mkDelivery({ no: 902, day: 22, time: "21:47", clerk: "P.O.", device: "TAB-03", farmer: farmers[13].id, crop: "Maize, white", bags: 9, gross: 830, moist: 13.4, source: "typed" }));
+      deliveries.push(mkDelivery({ no: 903, day: 24, time: "05:12", clerk: "M.W.", device: "TAB-02", farmer: farmers[2].id, crop: "Maize, white", bags: 8, gross: 740, moist: 13.4, source: "typed" }));
+    }
+    store.set("planted", true);
   }
   let audit = store.get("audit", [
     { when: "27 Dec 09:14", who: "Clerk J.K.", what: "Correction requested on #D-000412: gross 583.0 → 553.0 kg (farmer query)", status: "approved by supervisor A. Kemboi" },
@@ -59,12 +75,14 @@
   // ---------- navigation
   const NAV = {
     grain: [["Gate", [["gate", "New delivery"], ["deliveries", "Deliveries"], ["farmers", "Farmers"]]],
+            ["Owner", [["controls", "Controls and flags"], ["recon", "Daily reconciliation"], ["clerks", "Clerk accountability"]]],
             ["Month end", [["month", "Month at a glance"], ["statements", "Farmer statements"], ["accountant", "Accountant pack"], ["books", "Books (Lite + Books)"]]],
             ["Set-up", [["settings", "Settings"], ["about", "About this mockup"]]]],
     dairy: [["Gate", [["gate", "Milk intake"], ["deliveries", "Intake records"], ["farmers", "Members"]]],
+            ["Owner", [["controls", "Controls and flags"], ["recon", "Daily reconciliation"], ["clerks", "Clerk accountability"]]],
             ["Month end", [["month", "Month at a glance"], ["statements", "Member statements"], ["accountant", "Accountant pack"]]],
             ["Set-up", [["settings", "Settings"], ["about", "About this mockup"]]]],
-    pro: [["Processor", [["pro", "All sites"], ["month", "Acceptance and PINs"], ["accountant", "Reconciliation"], ["erp", "ERP posting"]]],
+    pro: [["Processor", [["pro", "All sites"], ["controls", "Controls and flags"], ["month", "Acceptance and PINs"], ["accountant", "Reconciliation"], ["erp", "ERP posting"]]],
           ["Set-up", [["settings", "Settings"], ["about", "About this mockup"]]]],
   };
   function renderNav() {
@@ -101,7 +119,10 @@
       <div class="card"><h3>This delivery</h3><div class="sum" id="fSum"></div>
         <div class="row" style="margin-top:16px"><button class="btn" id="savePrint">Save + print receipt</button><button class="btn sec" id="saveOnly">Save</button></div>
         <p class="note" style="margin-top:12px">The farmer gets a printed receipt and an SMS copy. Corrections later need a supervisor and are kept in the log.</p>
-        <p class="note">Today: <b>${deliveries.filter((d) => d.day === 27).length}</b> deliveries · ${audit.length} corrections this month, all approved.</p></div>
+        <p class="note">Today: <b>${deliveries.filter((d) => d.day === 27).length}</b> deliveries · ${audit.length} corrections this month, all approved.</p>
+        <div class="card" style="background:var(--chalk);margin-top:10px;padding:10px"><div class="note"><b>Captured with this entry:</b> clerk J.K. (logged in) · device TAB-01 · time stamp · next number in sequence #D-${String(300 + deliveries.length + 1).padStart(6, "0")} · ${L ? "signed scale ticket" : "marked as typed"}</div>
+        <div class="row" style="margin-top:6px"><button class="btn sec small" id="photo">Photo of scale display (optional)</button><span class="note" id="photoMsg"></span></div>
+        <div class="note" style="margin-top:4px">No delete button: changes go through a supervisor. The farmer gets the weight by SMS within seconds.</div></div></div>
     </div>`;
     const upd = () => {
       const f = farmerBy($("#fFarmer").value);
@@ -117,11 +138,12 @@
     if (L) $("#readScale").onclick = () => { $("#fGross").value = (540 + Math.round(rnd() * 400) / 10).toFixed(1); $("#fMoist").value = (13 + Math.round(rnd() * 15) / 10).toFixed(1); st.ticket++; $("#tick").textContent = "Signed ticket #GL-1-00" + st.ticket + " · changes are added as new signed entries"; upd(); };
     const doSave = (print) => {
       const f = farmerBy($("#fFarmer").value);
-      const d = mkDelivery({ no: 300 + deliveries.length + 1, day: 27, farmer: f.id, crop: $("#fCrop").value, bags: +$("#fBags").value, gross: +$("#fGross").value, moist: +$("#fMoist").value, source: L ? "scale" : "typed" });
+      const d = mkDelivery({ no: 300 + deliveries.length + 1, day: 27, time: new Date().toTimeString().slice(0, 5), clerk: "J.K.", device: "TAB-01", farmer: f.id, crop: $("#fCrop").value, bags: +$("#fBags").value, gross: +$("#fGross").value, moist: +$("#fMoist").value, source: L ? "scale" : "typed" });
       deliveries.push(d); save();
       if (print) showReceipt(d); else modal(`<h3>Saved</h3><p>Delivery ${d.id} saved on the tablet. It will sync when there is signal.</p>`);
     };
     $("#savePrint").onclick = () => doSave(true); $("#saveOnly").onclick = () => doSave(false);
+    $("#photo").onclick = () => { $("#photoMsg").textContent = "Photo attached (sample): shows the scale reading only, no farmer details."; };
     upd();
   };
 
@@ -163,8 +185,8 @@
     const rows = deliveries.slice(-40).reverse();
     V.innerHTML = `<h1>${st.mode === "dairy" ? "Intake records" : "Deliveries"}</h1><p class="sub">Showing the latest 40 of ${fmt(deliveries.length)} this month. Corrections are requested here and approved by a supervisor; the original stays in the log.</p>
     ${pending.length ? `<div class="card" style="margin-bottom:14px"><h3>Waiting for supervisor approval (${pending.length})</h3>${pending.map((p, i) => `<div class="row" style="justify-content:space-between;border-bottom:1px solid var(--line);padding:6px 0"><span>${esc(p.what)}</span>${st.role !== "clerk" ? `<button class="btn small" data-ok="${i}">Approve</button>` : `<span class="tag warn">needs supervisor</span>`}</div>`).join("")}</div>` : ""}
-    <div class="card"><table><thead><tr><th>#</th><th>Day</th><th>Farmer</th><th>Crop</th><th class="num">Paid kg</th><th class="num">KES</th><th>Source</th><th></th></tr></thead><tbody>
-    ${rows.map((d) => `<tr><td class="mono">${d.id}</td><td>${d.day} Dec</td><td>${esc(farmerBy(d.farmer).name)}</td><td>${esc(d.crop)}</td><td class="num">${fmt(d.paid, 1)}</td><td class="num">${fmt(d.amount)}</td><td>${d.source === "scale" ? "<span class='tag lock'>scale</span>" : "typed"}</td><td><button class="btn sec small" data-c="${d.id}">Correct</button></td></tr>`).join("")}
+    <div class="card"><table><thead><tr><th>#</th><th>Day</th><th>Time</th><th>Clerk</th><th>Farmer</th><th class="num">Paid kg</th><th class="num">KES</th><th>Source</th><th></th></tr></thead><tbody>
+    ${rows.map((d) => `<tr><td class="mono">${d.id}</td><td>${d.day} Dec</td><td class="mono">${d.time || ""}</td><td>${esc(d.clerk || "")}</td><td>${esc(farmerBy(d.farmer).name)}</td><td class="num">${fmt(d.paid, 1)}</td><td class="num">${fmt(d.amount)}</td><td>${d.source === "scale" ? "<span class='tag lock'>scale</span>" : "typed"}</td><td><button class="btn sec small" data-c="${d.id}">Correct</button></td></tr>`).join("")}
     </tbody></table></div>
     <div class="card" style="margin-top:14px"><h3>Corrections log</h3><table><thead><tr><th>When</th><th>Who</th><th>What</th><th>Status</th></tr></thead><tbody>${audit.map((a) => `<tr><td>${esc(a.when)}</td><td>${esc(a.who)}</td><td>${esc(a.what)}</td><td>${esc(a.status)}</td></tr>`).join("")}</tbody></table>
     <p class="note">This protects the clerk as much as the owner: every change has a reason and an approver.</p></div>`;
@@ -309,6 +331,66 @@
     <div class="card" style="margin-top:14px"><h3>Last postings</h3><table><thead><tr><th>Time</th><th>Site</th><th>Document</th><th class="num">Lines</th><th>Status</th></tr></thead><tbody><tr><td>08:40</td><td>Site A</td><td>GRN batch 27 Dec</td><td class="num">96</td><td><span class="tag">posted</span></td></tr><tr><td>08:41</td><td>Site B</td><td>GRN batch 27 Dec</td><td class="num">51</td><td><span class="tag">posted</span></td></tr><tr><td>08:41</td><td>Site C</td><td>GRN batch 27 Dec</td><td class="num">33</td><td><span class="tag warn">1 line failed: supplier code missing</span></td></tr></tbody></table></div>`;
   };
 
+  function flags() {
+    const out = [], byFD = {};
+    deliveries.forEach((d) => { const k = d.farmer + "|" + d.day; (byFD[k] = byFD[k] || []).push(d); });
+    const toMin = (t) => t ? (+t.slice(0, 2)) * 60 + (+t.slice(3, 5)) : 0;
+    Object.values(byFD).forEach((list) => { list.sort((a, b) => toMin(a.time) - toMin(b.time)); for (let i = 1; i < list.length; i++) if (toMin(list[i].time) - toMin(list[i - 1].time) <= 10) out.push({ sev: "high", type: "Same farmer twice within 10 minutes", detail: `${farmerBy(list[i].farmer).name}: ${list[i - 1].id} at ${list[i - 1].time} and ${list[i].id} at ${list[i].time} (${list[i].day} Dec, clerk ${list[i].clerk})`, clerk: list[i].clerk }); });
+    deliveries.filter((d) => d.time && (toMin(d.time) < 6 * 60 || toMin(d.time) > 19 * 60)).forEach((d) => out.push({ sev: "medium", type: "Outside working hours (06:00-19:00)", detail: `${d.id} at ${d.time} on ${d.day} Dec, clerk ${d.clerk}`, clerk: d.clerk }));
+    CLERKS.forEach((c) => {
+      const mine = deliveries.filter((d) => d.clerk === c);
+      const near = mine.filter((d) => d.moist <= S.limit && d.moist >= S.limit - 0.2).length / Math.max(1, mine.length);
+      if (near > 0.3) out.push({ sev: "medium", type: "Moisture readings bunched just under the limit", detail: `Clerk ${c}: ${Math.round(near * 100)}% of readings within 0.2 of ${S.limit}% (others about 10%)`, clerk: c });
+      const round = mine.filter((d) => d.source === "typed" && d.gross % 10 === 0).length / Math.max(1, mine.length);
+      if (round > 0.2) out.push({ sev: "medium", type: "Too many round-number weights (typed)", detail: `Clerk ${c}: ${Math.round(round * 100)}% of typed weights end in 0 (expected about 10%)`, clerk: c });
+    });
+    farmers.filter((f) => !f.pin).forEach((f) => { const kg = monthTotal(f.id); if (kg > 8000) out.push({ sev: "low", type: "Large volume from a farmer with no PIN", detail: `${f.name}: ${fmt(kg, 0)} kg this month`, clerk: "" }); });
+    return out;
+  }
+
+  VIEWS.controls = function () {
+    if (st.mode === "pro") {
+      V.innerHTML = `<h1>Controls and flags (all sites)</h1><p class="sub">Patterns worth a look, across intake sites. Flags are prompts to check, not proof of wrongdoing.</p>
+      <div class="card"><table><thead><tr><th>Site</th><th class="num">Typed weights</th><th class="num">Day gaps vs store</th><th class="num">Flags open</th></tr></thead><tbody>
+      <tr><td>Site A</td><td class="num">2%</td><td class="num">0.6 t</td><td class="num">3</td></tr><tr><td>Site B</td><td class="num">0%</td><td class="num">0.0 t</td><td class="num">0</td></tr><tr><td>Site C</td><td class="num">31%</td><td class="num">0.4 t</td><td class="num">5</td></tr></tbody></table>
+      <p class="note">Site C has no Gate Lock yet: its weights are typed, so it gets more flags. Example data.</p></div>`; return;
+    }
+    const fl = flags();
+    V.innerHTML = `<h1>Controls and flags</h1><p class="sub">The app cannot stop every trick, but it makes them hard to do, easy to spot and traceable to a person. Flags are prompts to check, not proof of wrongdoing.</p>
+    <div class="grid g4" style="margin-bottom:14px">
+      <div class="card tile"><div class="big">${fl.filter((f) => f.sev === "high").length}</div><div class="lab">high flags</div></div>
+      <div class="card tile"><div class="big">${fl.length}</div><div class="lab">flags this month</div></div>
+      <div class="card tile"><div class="big">${Math.round(100 * deliveries.filter((d) => d.source === "typed").length / deliveries.length)}%</div><div class="lab">weights typed by hand (Gate Lock makes this 0%)</div></div>
+      <div class="card tile value"><div class="big">0</div><div class="lab">deleted entries (there is no delete)</div></div></div>
+    <div class="card"><h3>Flags</h3><table><thead><tr><th>Level</th><th>What</th><th>Detail</th></tr></thead><tbody>${fl.map((f) => `<tr><td>${f.sev === "high" ? "<span class='tag warn'>high</span>" : f.sev === "medium" ? "<span class='tag lock'>medium</span>" : "<span class='tag'>low</span>"}</td><td>${esc(f.type)}</td><td>${esc(f.detail)}</td></tr>`).join("")}</tbody></table></div>
+    <div class="grid g2" style="margin-top:14px">
+      <div class="card"><h3>Built-in controls</h3><ul><li>Farmer picked from the register; the supervisor, not the clerk, adds farmers.</li><li>Every entry carries clerk, device, time and a sequence number; gaps are flagged.</li><li>Instant SMS and printed receipt: the farmer checks the weight.</li><li>No delete; corrections need a supervisor and a reason.</li><li>Payouts go from the recorded figures to M-Pesa or bank.</li><li>Gate Lock: weight read from the instrument, signed ticket.</li></ul></div>
+      <div class="card"><h3>What the app cannot stop on its own</h3><ul><li>Water added to milk, or chemicals that fool a moisture meter.</li><li>Swapped vehicle tare.</li><li>A clerk and farmer agreeing a false figure on a typed site.</li></ul><p class="note">The answers are Gate Lock, the daily reconciliation and these flags. We say this plainly to buyers.</p></div></div>`;
+  };
+
+  VIEWS.recon = function () {
+    const days = [21, 22, 23, 24, 25, 26, 27];
+    const store_ = { 21: 0, 22: 0.4, 23: 0, 24: 0.7, 25: 0, 26: 0.1, 27: 0 };
+    const unit = st.mode === "dairy" ? "L (tank dip)" : "kg (store intake)";
+    V.innerHTML = `<h1>Daily reconciliation</h1><p class="sub">Every morning: what the gate recorded yesterday vs what reached the store${st.mode === "dairy" ? " or the tank" : ""}. A gap shows up the next day, not at month end.</p>
+    <div class="card"><table><thead><tr><th>Day</th><th class="num">Recorded at the gate (kg)</th><th class="num">Counted in ${unit}</th><th class="num">Gap</th><th>Status</th></tr></thead><tbody>
+    ${days.map((d) => { const rec = deliveries.filter((x) => x.day === d).reduce((a, x) => a + x.paid, 0); const cnt = rec * (1 - store_[d] / 100); const gap = rec - cnt;
+      return `<tr><td>${d} Dec</td><td class="num">${fmt(rec, 1)}</td><td class="num">${fmt(cnt, 1)}</td><td class="num">${fmt(gap, 1)}</td><td>${gap > 20 ? "<span class='tag warn'>check</span>" : "<span class='tag'>ok</span>"}</td></tr>`; }).join("")}
+    </tbody></table>
+    <div class="row" style="margin-top:12px"><label class="f" style="margin:0">Enter today's store count (kg)</label><input id="rc" type="number" style="max-width:180px"><span class="note" id="rcMsg"></span></div>
+    <p class="note">Store or tank counts are entered by someone other than the gate clerk. Example data.</p></div>`;
+    $("#rc").oninput = () => { const rec = deliveries.filter((x) => x.day === 27).reduce((a, x) => a + x.paid, 0), c = +$("#rc").value; $("#rcMsg").textContent = c ? `Recorded today ${fmt(rec, 1)} kg · gap ${fmt(rec - c, 1)} kg` : ""; };
+  };
+
+  VIEWS.clerks = function () {
+    const fl = flags();
+    V.innerHTML = `<h1>Clerk accountability</h1><p class="sub">Per clerk, this month. This protects honest clerks as much as it exposes problems: every number has a name, a time and a reason.</p>
+    <div class="card"><table><thead><tr><th>Clerk</th><th>Device</th><th class="num">Deliveries</th><th class="num">Typed weights</th><th class="num">Corrections</th><th class="num">Flags</th><th class="num">Avg moisture</th></tr></thead><tbody>
+    ${CLERKS.map((c) => { const mine = deliveries.filter((d) => d.clerk === c); const corr = audit.filter((a) => a.who.indexOf(c) >= 0).length + (c === "J.K." ? 0 : 0);
+      return `<tr><td>${c}</td><td class="mono">TAB-0${CLERKS.indexOf(c) + 1}</td><td class="num">${mine.length}</td><td class="num">${Math.round(100 * mine.filter((d) => d.source === "typed").length / Math.max(1, mine.length))}%</td><td class="num">${corr}</td><td class="num">${fl.filter((f) => f.clerk === c).length}</td><td class="num">${fmt(mine.reduce((a, d) => a + d.moist, 0) / Math.max(1, mine.length), 2)}%</td></tr>`; }).join("")}
+    </tbody></table><p class="note">Look at the flags behind any high number before drawing conclusions. Example data with planted patterns to show how flags work.</p></div>`;
+  };
+
   VIEWS.settings = function () {
     V.innerHTML = `<h1>Settings</h1><p class="sub">Set by the buyer. The rules are the buyer's; Uzanova only applies them consistently.</p>
     <div class="card"><div class="grid g3">
@@ -320,7 +402,7 @@
     </div><p class="note">Moisture deduction = net × (reading − limit) ÷ (100 − limit). Roles: clerks record, supervisors approve corrections, owners see everything.</p>
     <div class="row"><button class="btn" id="sSave">Save settings</button><button class="btn sec" id="sReset">Reset sample data</button></div></div>`;
     $("#sSave").onclick = () => { S.limit = +$("#sLim").value; S.price = +$("#sPr").value; S.tarePerBag = +$("#sTa").value; S.milkPrice = +$("#sMp").value; S.minDensity = +$("#sMd").value; save(); modal("<h3>Saved</h3><p>New deliveries use these settings.</p>"); };
-    $("#sReset").onclick = () => { try { Object.keys(localStorage).filter((k) => k.startsWith("uz_")).forEach((k) => localStorage.removeItem(k)); } catch (e) { } location.reload(); };
+    $("#sReset").onclick = () => { try { Object.keys(localStorage).filter((k) => k.startsWith("uz2_")).forEach((k) => localStorage.removeItem(k)); } catch (e) { } location.reload(); };
   };
 
   VIEWS.about = function () {

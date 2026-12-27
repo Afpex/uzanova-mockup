@@ -10,6 +10,7 @@ What you can try:
 - Request a correction and approve it as a supervisor (corrections log).
 - Farmer register with missing-PIN flags.
 - Month end: acceptance status by days left (from the buyer's own KRA export), payouts vs deliveries, KRA purchase file download, accountant pack, farmer statements.
+- Owner controls: anomaly flags (same farmer twice within minutes, out-of-hours entries, moisture readings bunched under the limit, round-number weights), daily reconciliation against the store count, and per-clerk accountability.
 - Dairy co-op and multi-site processor (Pro) workspaces, and hosted books.
 
 Uzanova never logs in to KRA, never uploads for the buyer and gives no tax advice.
