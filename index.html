@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Uzanova app mockup</title>
+<meta name="description" content="Clickable mockup of the Uzanova delivery-record app. Sample with example data, not a live product.">
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="sample-banner">Sample mockup with example data. Not a live product. No real farmers, buyers or KRA connections.</div>
+<header class="topbar">
+  <div class="brand"><img src="logo.svg" alt="uzanova" height="26"></div>
+  <div class="workspace">
+    <select id="mode" aria-label="Workspace">
+      <option value="grain">Sample Mill (grain, Lite)</option>
+      <option value="dairy">Sample Dairy Co-op (milk, Lite)</option>
+      <option value="pro">Sample Processor (Pro, 3 sites)</option>
+    </select>
+    <label class="toggle"><input type="checkbox" id="gatelock"> Gate Lock</label>
+    <select id="role" aria-label="Role">
+      <option value="clerk">Gate clerk</option>
+      <option value="supervisor">Supervisor</option>
+      <option value="owner">Owner</option>
+    </select>
+  </div>
+  <div class="sync" id="sync">Online · synced</div>
+</header>
+<div class="layout">
+  <nav class="side" id="nav"></nav>
+  <main id="view" tabindex="-1"></main>
+</div>
+<div class="modal" id="modal" hidden><div class="modal-card" role="dialog" aria-modal="true"><button class="close" id="modalClose" aria-label="Close">×</button><div id="modalBody"></div></div></div>
+<footer class="foot">Uzanova mockup · example data only · the buyer uploads its own KRA file with its own login; Uzanova never logs in to KRA and gives no tax advice.</footer>
+<script src="app.js"></script>
+</body>
+</html>
